@@ -1,0 +1,901 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>birthday.mewtru — A personal animated birthday card (with music)</title>
+<style>
+  :root{
+    --bg: #fff6f8;
+    --envelope: #f8eae8;
+    --accent: #ff5b84;
+    --paper: #ffffff;
+    --muted: #6b6b6b;
+    --shadow: rgba(20,20,40,0.08);
+    --size: min(720px, 92vw);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial; background:linear-gradient(180deg,var(--bg),#fff); color:#222}
+  .app{
+    width:var(--size);
+    margin:28px auto;
+    display:grid;
+    gap:18px;
+  }
+
+  /* slide wrapper */
+  .slides{
+    position:relative;
+    height:520px;
+    border-radius:14px;
+    padding:28px;
+    background:linear-gradient(180deg,#fff,#fffafc);
+    box-shadow: 0 20px 50px var(--shadow);
+    overflow:hidden;
+  }
+
+  .slide{
+    position:absolute;
+    inset:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    transition: transform 450ms cubic-bezier(.2,.9,.22,1), opacity 350ms ease;
+    padding:22px;
+  }
+  .slide.inactive{ opacity:0; pointer-events:none; transform: translateY(12px) scale(0.998); }
+
+  /* footer controls */
+  .controls{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+  }
+  .pager{ display:flex; gap:8px; align-items:center }
+  .dot{
+    width:10px;height:10px;border-radius:50%;
+    background:#eee;border:2px solid rgba(0,0,0,0.04);
+  }
+  .dot.active{ background:var(--accent); box-shadow:0 6px 18px rgba(255,91,132,0.12) }
+
+  .nav{
+    display:flex; gap:10px;
+  }
+  button.btn{
+    background:transparent;border:2px solid var(--accent); color:var(--accent);
+    padding:8px 12px;border-radius:999px;font-weight:700;cursor:pointer;
+  }
+  button.btn.secondary{ border-color:#ddd;color:#444 }
+  button.btn:active{ transform:translateY(1px) }
+
+  /* small music controls */
+  .music-controls{
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  .music-toggle{
+    width:40px;height:40px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;
+    border:2px solid #eee;background:#fff;cursor:pointer;
+  }
+  .music-toggle.on{ border-color:var(--accent); box-shadow: 0 8px 20px rgba(255,91,132,0.08); background:linear-gradient(180deg,#fff,#fff0f2) }
+  .music-toggle svg{ width:20px;height:20px; fill:#666 }
+  .music-toggle.on svg{ fill:var(--accent) }
+  .volume{ width:120px }
+
+  /* envelope (shared style) */
+  .stage{
+    width:88%;
+    max-width:560px;
+    margin:0 auto;
+    position:relative;
+    perspective:1200px;
+  }
+  .envelope{
+    width:100%;
+    aspect-ratio: 16/9;
+    position:relative;
+    cursor:pointer;
+    user-select:none;
+  }
+  .envelope .body{
+    position:absolute; inset:0; border-radius:14px;
+    background:linear-gradient(180deg,var(--envelope), #f7e6e6);
+    box-shadow: 0 12px 30px var(--shadow), inset 0 -4px 10px rgba(0,0,0,0.02);
+    overflow:hidden;
+  }
+  .flap{
+    position:absolute; left:0; right:0; top:0; height:58%;
+    transform-origin:center top;
+    background: linear-gradient(180deg,#f9dfe6,#fbeff3);
+    border-bottom-left-radius:80% 24%;
+    border-bottom-right-radius:80% 24%;
+    z-index:5;
+    display:flex; align-items:center; justify-content:center;
+    transition: transform 900ms cubic-bezier(.2,.9,.22,1);
+  }
+  .flap .flap-heart{
+    width:52px; height:52px; transform: translateY(-4px);
+  }
+  .envelope.opened .flap{ transform: rotateX(-180deg) translateY(-8%); }
+
+  /* content underneath */
+  .content{
+    position:absolute; inset:0; padding:18px; display:flex; align-items:flex-end; justify-content:center;
+  }
+  .card{
+    width:86%; height:78%; border-radius:12px; background:var(--paper); box-shadow:0 12px 30px rgba(20,20,40,0.06);
+    transform-origin:center; transform: translateY(18%) scale(0.96); opacity:0; transition: transform 800ms cubic-bezier(.2,.9,.22,1), opacity 450ms ease;
+    display:flex; align-items:center; justify-content:center; position:relative; overflow:visible;
+  }
+  .envelope.opened .card{ transform: translateY(0) scale(1); opacity:1; }
+
+  .inside{ width:100%; padding:12px; text-align:center; pointer-events:none; }
+
+  .wish { font-weight:700; color:var(--muted); font-size:18px; }
+  .name { color:var(--accent); font-size:28px; font-weight:900; display:block; margin-top:6px; }
+
+  /* kitty */
+  .kitty-wrap{ width:180px; height:180px; margin:6px auto; transform-origin:center; pointer-events:none; }
+  @keyframes bob { 0%{ transform:translateY(0) rotate(-1deg) } 50%{ transform:translateY(-10px) rotate(1.4deg) } 100%{ transform:translateY(0) rotate(-1deg) } }
+  .envelope.opened .kitty-wrap{ animation: bob 1800ms ease-in-out infinite; }
+
+  /* hearts */
+  .hearts{ position:absolute; right:10%; top:6%; width:60px; height:100px; pointer-events:none; }
+  .hearts svg{ position:absolute; left:0; bottom:0; width:28px; height:28px; opacity:0; transform-origin:center; animation: floatHeart 1500ms ease forwards; }
+  .hearts svg.h2{ left:20px; animation-delay:260ms; }
+  .hearts svg.h3{ left:6px; animation-delay:520ms; width:20px; height:20px; }
+  @keyframes floatHeart { 0%{ transform: translateY(8px) scale(.6); opacity:0 } 20%{ opacity:1 } 100%{ transform: translateY(-64px) scale(1.05); opacity:0 } }
+
+  /* burst */
+  .burst{ position:absolute; left:12%; top:18%; width:38px; height:38px; opacity:0; transform:scale(.85) translateY(8px); transition:all 420ms ease; }
+  .envelope.opened .burst{ opacity:1; transform:scale(1.05) translateY(-6px); }
+
+  /* Wish editor */
+  .editor{
+    width:82%;
+    max-width:640px;
+    display:flex;
+    gap:18px;
+    align-items:flex-start;
+    justify-content:center;
+  }
+  .editor .form{ flex:1; background:#fff; padding:14px; border-radius:12px; box-shadow: 0 8px 22px rgba(12,12,20,0.04) }
+  .editor .preview{ flex:0 0 320px; display:flex; align-items:center; justify-content:center; }
+
+  label{ display:block; font-weight:700; margin-bottom:8px; color:#444 }
+  input[type="text"], textarea, input[type="password"]{ width:100%; padding:10px 12px; border-radius:10px; border:1px solid #e6e6e6; font-size:14px }
+  textarea{ min-height:120px; resize:vertical; }
+  .small{ font-size:13px; color:#666; margin-top:6px }
+
+  /* Share page */
+  .share-box{ width:82%; max-width:720px; display:flex; gap:14px; align-items:flex-start; justify-content:center; }
+  .share-left{ flex:1; background:#fff;border-radius:12px;padding:14px; box-shadow: 0 8px 22px rgba(12,12,20,0.04) }
+  .share-right{ flex:0 0 360px; display:flex; align-items:center; justify-content:center; }
+
+  .code{
+    width:100%; padding:10px;border-radius:8px;background:#f7f7f8;border:1px dashed #eee; word-break:break-all; font-size:13px;
+  }
+
+  /* small helpers */
+  .muted{ color:#6b6b6b; font-size:13px }
+  .center{ text-align:center }
+  .hidden{ display:none }
+  .inline { display:inline-block }
+  /* responsive */
+  @media (max-width:880px){
+    .editor{ flex-direction:column; }
+    .share-box{ flex-direction:column; }
+    .preview{ order:-1 }
+  }
+</style>
+</head>
+<body>
+  <div class="app" role="application" aria-label="Birthday card app">
+    <div class="slides" id="slides">
+
+      <!-- Slide 1: Cover (Envelope closed) -->
+      <section class="slide" id="slide-1" data-index="0">
+        <div class="stage">
+          <div class="envelope" id="envelopeTop" role="button" aria-label="Open envelope">
+            <div class="body" aria-hidden="true">
+              <div class="flap" id="flapTop">
+                <div class="flap-heart" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="52" height="52">
+                    <path fill="var(--accent)" d="M12 21s-7.5-4.6-9.1-7.2C.9 10.7 4 .9 9 3.7 12 1.4 12 1.4 15 3.7c5 3 8.1 6.9 6.1 9.1C19.5 15.4 12 21 12 21z"/>
+                  </svg>
+                </div>
+              </div>
+
+              <div class="content">
+                <div class="card">
+                  <div class="inside">
+                    <div style="font-size:18px;color:#666">A little letter for someone special</div>
+                    <div style="font-size:26px;font-weight:900;margin-top:10px;color:var(--accent)">Tap to open</div>
+                  </div>
+                </div>
+              </div>
+
+              <div style="position:absolute;left:18px;bottom:16px;font-size:13px;color:#444">birthday.mewtru</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Slide 2: Reveal (kitty and animation) -->
+      <section class="slide inactive" id="slide-2" data-index="1">
+        <div style="width:100%;max-width:820px;text-align:center">
+          <div class="stage" style="margin-bottom:8px">
+            <div class="envelope" id="envelopeReveal" role="img" aria-label="Opened envelope">
+              <div class="body">
+                <div class="flap" id="flapReveal">
+                  <div class="flap-heart">
+                    <svg viewBox="0 0 24 24" width="52" height="52">
+                      <path fill="var(--accent)" d="M12 21s-7.5-4.6-9.1-7.2C.9 10.7 4 .9 9 3.7 12 1.4 12 1.4 15 3.7c5 3 8.1 6.9 6.1 9.1C19.5 15.4 12 21 12 21z"/>
+                    </svg>
+                  </div>
+                </div>
+                <div class="content">
+                  <div class="card" id="revealCard">
+                    <div class="inside">
+                      <div class="kitty-wrap" aria-hidden="true" id="kittySVG">
+                        <!-- Kitty holding cake; animated by CSS -->
+                        <svg viewBox="0 0 220 220" width="180" height="180" xmlns="http://www.w3.org/2000/svg">
+                          <defs>
+                            <linearGradient id="furGrad" x1="0" x2="1">
+                              <stop offset="0" stop-color="#fff"/>
+                              <stop offset="1" stop-color="#fff0f2"/>
+                            </linearGradient>
+                          </defs>
+                          <g transform="translate(10,8)">
+                            <!-- body -->
+                            <ellipse cx="110" cy="140" rx="80" ry="54" fill="url(#furGrad)" stroke="#f0dfe1" stroke-width="2"/>
+                            <!-- head -->
+                            <g transform="translate(42,-6)">
+                              <circle cx="56" cy="56" r="46" fill="#fff" stroke="#e6d1d3" stroke-width="2"/>
+                              <!-- ears -->
+                              <polygon points="30,32 18,6 40,26" fill="#fff" stroke="#e6d1d3" stroke-width="2"/>
+                              <polygon points="82,26 104,6 90,34" fill="#fff" stroke="#e6d1d3" stroke-width="2"/>
+                              <!-- eyes -->
+                              <g fill="#2b2b2b">
+                                <ellipse cx="44" cy="60" rx="6" ry="8"/>
+                                <ellipse cx="68" cy="60" rx="6" ry="8"/>
+                              </g>
+                              <!-- nose -->
+                              <path d="M56 72 q4 6 -4 6 q-8 0 -4 -6" fill="#ffb3b3" stroke="#e79" stroke-width="0.5"/>
+                              <!-- mouth -->
+                              <path d="M52 76 q4 6 8 0" stroke="#e79" stroke-width="1" fill="none" stroke-linecap="round"/>
+                            </g>
+
+                            <!-- paws holding cake -->
+                            <g transform="translate(40,84)">
+                              <!-- left paw -->
+                              <ellipse cx="20" cy="36" rx="12" ry="8" fill="#fff" stroke="#e6d1d3"/>
+                              <!-- right paw -->
+                              <ellipse cx="152" cy="36" rx="12" ry="8" fill="#fff" stroke="#e6d1d3"/>
+                              <!-- cake plate -->
+                              <rect x="56" y="6" width="56" height="18" rx="8" fill="#fff5f7" stroke="#f0c9d0"/>
+                              <!-- cake body -->
+                              <rect x="62" y="-8" width="44" height="22" rx="6" fill="#ffdfe6" stroke="#f1b7c0"/>
+                              <!-- icing -->
+                              <path d="M62 0 q8 -8 22 0 q10 -8 28 0" fill="#fff0f2" stroke="#ffd7de"/>
+                              <!-- candle -->
+                              <rect x="82" y="-20" width="6" height="12" rx="1" fill="#ffcf5c"/>
+                              <path d="M85 -22 q2 -6 0 -8 q-2 6 0 8z" fill="#ff9f6b"/>
+                              <circle cx="85" cy="-24" r="3" fill="#ffd67a"/>
+                            </g>
+
+                            <!-- cheeks -->
+                            <circle cx="60" cy="94" r="6" fill="#ffd1d7" opacity="0.95"/>
+                            <circle cx="98" cy="94" r="6" fill="#ffd1d7" opacity="0.95"/>
+                          </g>
+                        </svg>
+                      </div>
+
+                      <div class="wish"><span class="pre">Wishing</span>
+                        <span class="name" id="displayName">You</span>
+                        <div style="font-size:15px;margin-top:6px;color:#6a6a6a" id="displayMessage">a very happy birthday!</div>
+                      </div>
+
+                      <div style="margin-top:12px; pointer-events:auto">
+                        <button class="btn" id="replayBtn">Replay</button>
+                        <button class="btn secondary" id="toWishBtn" style="margin-left:8px">Edit Wish</button>
+                      </div>
+
+                      <!-- hearts and burst -->
+                      <div class="hearts" aria-hidden="true">
+                        <svg class="h1" viewBox="0 0 24 24"><path fill="var(--accent)" d="M12 21s-7.5-4.6-9.1-7.2C.9 10.7 4 .9 9 3.7 12 1.4 12 1.4 15 3.7c5 3 8.1 6.9 6.1 9.1C19.5 15.4 12 21 12 21z"/></svg>
+                        <svg class="h2" viewBox="0 0 24 24"><path fill="#ff9fb2" d="M12 21s-7.5-4.6-9.1-7.2C.9 10.7 4 .9 9 3.7 12 1.4 12 1.4 15 3.7c5 3 8.1 6.9 6.1 9.1C19.5 15.4 12 21 12 21z"/></svg>
+                        <svg class="h3" viewBox="0 0 24 24"><path fill="#ffd0d6" d="M12 21s-7.5-4.6-9.1-7.2C.9 10.7 4 .9 9 3.7 12 1.4 12 1.4 15 3.7c5 3 8.1 6.9 6.1 9.1C19.5 15.4 12 21 12 21z"/></svg>
+                      </div>
+
+                      <svg class="burst" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
+                        <path fill="#ffd67a" d="M12 2l1.5 4L18 8l-4.6 2L12 14l-1.4-4L6 8l4.5-2z"/>
+                      </svg>
+
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div style="margin-top:10px" class="center muted">Lovely and cute — click Replay or Edit the wish to personalize</div>
+        </div>
+      </section>
+
+      <!-- Slide 3: Wish Editor -->
+      <section class="slide inactive" id="slide-3" data-index="2">
+        <div class="editor" role="region" aria-label="Wish editor">
+          <div class="form">
+            <label for="inputName">Recipient name</label>
+            <input type="text" id="inputName" placeholder="e.g. Sam" value="You">
+
+            <label for="inputMessage" style="margin-top:12px">Write your wish</label>
+            <textarea id="inputMessage" placeholder="Type your heartfelt message here...">a very happy birthday!</textarea>
+
+            <div style="display:flex;gap:8px;margin-top:12px;align-items:center">
+              <button class="btn" id="saveLocal">Save locally</button>
+              <button class="btn secondary" id="previewBtn">Preview</button>
+              <div class="small muted" style="margin-left:auto">Tip: Use emojis! 🎉💖</div>
+            </div>
+            <div class="small muted" style="margin-top:10px">Saved data stays in your browser localStorage (optional) for quick reuse.</div>
+          </div>
+
+          <div class="preview">
+            <div style="width:320px;height:320px;display:flex;align-items:center;justify-content:center">
+              <div class="stage" style="width:280px">
+                <div class="envelope" aria-hidden="true">
+                  <div class="body">
+                    <div class="flap">
+                      <div class="flap-heart">
+                        <svg viewBox="0 0 24 24" width="44" height="44">
+                          <path fill="var(--accent)" d="M12 21s-7.5-4.6-9.1-7.2C.9 10.7 4 .9 9 3.7 12 1.4 12 1.4 15 3.7c5 3 8.1 6.9 6.1 9.1C19.5 15.4 12 21 12 21z"/>
+                        </svg>
+                      </div>
+                    </div>
+                    <div class="content">
+                      <div class="card">
+                        <div class="inside">
+                          <div class="wish"><span class="pre">Wishing</span><span class="name" id="previewName">You</span>
+                            <div style="font-size:13px;margin-top:6px;color:#6a6a6a" id="previewMessage">a very happy birthday!</div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div> <!-- stage -->
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Slide 4: Share -->
+      <section class="slide inactive" id="slide-4" data-index="3">
+        <div class="share-box">
+          <div class="share-left">
+            <label>Link options</label>
+            <div style="display:flex;gap:8px">
+              <div style="flex:1">
+                <label for="shareName" class="small">Recipient name (optional)</label>
+                <input type="text" id="shareName" placeholder="Sam">
+              </div>
+              <div style="flex:1">
+                <label for="sharePass" class="small">Passphrase (optional)</label>
+                <input type="password" id="sharePass" placeholder="Enter passphrase to encrypt">
+              </div>
+            </div>
+
+            <label style="margin-top:12px">Message (preview)</label>
+            <div class="code" id="sharePreview">—</div>
+
+            <div style="display:flex;gap:8px;margin-top:10px">
+              <button class="btn" id="genLink">Generate Link</button>
+              <button class="btn secondary" id="openLink" disabled>Open Link</button>
+              <button class="btn secondary" id="copyLink" disabled>Copy Link</button>
+            </div>
+
+            <div class="small muted" style="margin-top:10px">
+              Links encode the message into the URL client-side. If you set a passphrase the payload is encrypted in the browser (AES-GCM). Keep the passphrase safe — it's required to view.
+            </div>
+          </div>
+
+          <div class="share-right center">
+            <div style="width:320px">
+              <div style="font-size:22px;font-weight:900;color:var(--accent)">Share</div>
+              <div class="muted" style="margin-top:8px">Create a private link you can send to someone special</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </div> <!-- slides -->
+
+    <div class="controls" style="margin-top:8px">
+      <div class="pager">
+        <div class="dot active" data-dot="0"></div>
+        <div class="dot" data-dot="1"></div>
+        <div class="dot" data-dot="2"></div>
+        <div class="dot" data-dot="3"></div>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:12px">
+        <!-- Music controls -->
+        <div class="music-controls" aria-hidden="false">
+          <div id="musicToggle" class="music-toggle" title="Toggle music (play / pause)" role="button" tabindex="0" aria-pressed="false" aria-label="Toggle background music">
+            <!-- speaker icon -->
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 9v6h4l5 4V5L9 9H5z"></path>
+            </svg>
+          </div>
+          <input id="musicVol" class="volume" type="range" min="0" max="1" step="0.01" value="0.45" aria-label="Music volume">
+        </div>
+
+        <div class="nav">
+          <button class="btn secondary" id="backBtn" aria-label="Previous slide">Back</button>
+          <button class="btn" id="nextBtn" aria-label="Next slide">Next</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+<script>
+/* Helper utilities for payload encoding and optional AES-GCM encryption (client-side) */
+function encodePayload(obj){
+  const json = JSON.stringify(obj);
+  return encodeURIComponent(btoa(unescape(encodeURIComponent(json))));
+}
+function decodePayload(payload){
+  try{
+    const json = decodeURIComponent(escape(atob(decodeURIComponent(payload))));
+    return JSON.parse(json);
+  }catch(e){ return null; }
+}
+
+/* Async crypto helpers using Web Crypto API for AES-GCM with PBKDF2-derived key */
+async function deriveKeyFromPassphrase(passphrase, salt){
+  const enc = new TextEncoder();
+  const keyMaterial = await window.crypto.subtle.importKey('raw', enc.encode(passphrase), {name:'PBKDF2'}, false, ['deriveKey']);
+  return window.crypto.subtle.deriveKey(
+    { name:'PBKDF2', salt: salt, iterations: 250000, hash: 'SHA-256' },
+    keyMaterial,
+    { name:'AES-GCM', length:256 },
+    false,
+    ['encrypt','decrypt']
+  );
+}
+function bufToBase64(buf){
+  return btoa(String.fromCharCode(...new Uint8Array(buf)));
+}
+function base64ToBuf(str){
+  const binary = atob(str);
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for(let i=0;i<len;i++) bytes[i]=binary.charCodeAt(i);
+  return bytes.buffer;
+}
+async function encryptStringWithPass(passphrase, plain){
+  const enc = new TextEncoder();
+  const salt = window.crypto.getRandomValues(new Uint8Array(16));
+  const iv = window.crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveKeyFromPassphrase(passphrase, salt);
+  const ct = await window.crypto.subtle.encrypt({name:'AES-GCM', iv: iv}, key, enc.encode(plain));
+  // store salt + iv + ct as base64 joined by .
+  return [bufToBase64(salt.buffer), bufToBase64(iv.buffer), bufToBase64(ct)].join('.');
+}
+async function decryptStringWithPass(passphrase, blob){
+  try{
+    const parts = blob.split('.');
+    if(parts.length !== 3) throw new Error('Invalid payload');
+    const salt = base64ToBuf(parts[0]);
+    const iv = base64ToBuf(parts[1]);
+    const ct = base64ToBuf(parts[2]);
+    const key = await deriveKeyFromPassphrase(passphrase, new Uint8Array(salt));
+    const plainBuf = await window.crypto.subtle.decrypt({name:'AES-GCM', iv: new Uint8Array(iv)}, key, ct);
+    const dec = new TextDecoder();
+    return dec.decode(plainBuf);
+  }catch(e){
+    throw new Error('Decryption failed');
+  }
+}
+
+/* Simple WebAudio "Happy Birthday" synth (no external file) */
+const Music = (function(){
+  // mapping note names to semitone offset from A4=440
+  const noteFreq = (note)=>{
+    // note like C4, A4, G#3, Bb4
+    const letters = {'C':0,'C#':1,'Db':1,'D':2,'D#':3,'Eb':3,'E':4,'F':5,'F#':6,'Gb':6,'G':7,'G#':8,'Ab':8,'A':9,'A#':10,'Bb':10,'B':11};
+    const m = note.match(/^([A-G][b#]?)(-?\d+)$/);
+    if(!m) return 440;
+    const pitch = m[1];
+    const octave = parseInt(m[2],10);
+    const semitoneFromC0 = (octave * 12) + letters[pitch];
+    // C0 is MIDI 0 at 16.35Hz, but easier: calculate relative to A4 (MIDI 69)
+    const midi = semitoneFromC0 + 0; // C0 -> MIDI 0
+    // frequency = 2^((midi - 69)/12) * 440
+    return Math.pow(2, (midi - 69) / 12) * 440;
+  };
+
+  // A compact "Happy Birthday" melody (simplified) as [note, dur]
+  const melody = [
+    ['G4',0.4],['G4',0.4],['A4',0.8],['G4',0.8],['C5',0.8],['B4',1.0],
+    ['G4',0.4],['G4',0.4],['A4',0.8],['G4',0.8],['D5',0.8],['C5',1.0],
+    ['G4',0.4],['G4',0.4],['G5',0.8],['E5',0.8],['C5',0.8],['B4',0.8],['A4',1.0],
+    ['F5',0.4],['F5',0.4],['E5',0.8],['C5',0.8],['D5',0.8],['C5',1.4]
+  ];
+
+  let ctx = null;
+  let masterGain = null;
+  let playing = false;
+  let scheduled = [];
+  let vol = 0.45;
+
+  function ensureContext(){
+    if(ctx) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if(!AC) return null;
+    ctx = new AC();
+    masterGain = ctx.createGain();
+    masterGain.gain.value = vol;
+    masterGain.connect(ctx.destination);
+  }
+
+  function playNoteAt(note, start, dur){
+    if(!ctx) return;
+    const o = ctx.createOscillator();
+    o.type = 'sine';
+    o.frequency.value = noteFreq(note);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.exponentialRampToValueAtTime(0.18, start + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur - 0.02);
+    o.connect(g);
+    g.connect(masterGain);
+    o.start(start);
+    o.stop(start + dur);
+    scheduled.push({osc:o, gain:g});
+  }
+
+  async function play(){
+    if(playing) return;
+    ensureContext();
+    if(!ctx) return;
+    // some browsers require resume on user gesture
+    if(ctx.state === 'suspended'){
+      try{ await ctx.resume(); } catch(e){}
+    }
+    playing = true;
+    scheduled = [];
+    const startTime = ctx.currentTime + 0.06;
+    let t = startTime;
+    for(const [note, dur] of melody){
+      playNoteAt(note, t, dur);
+      t += dur;
+    }
+    // schedule flag reset after melody completes
+    const totalDur = melody.reduce((s, p)=> s + p[1], 0);
+    setTimeout(()=> { playing = false; scheduled = []; }, (totalDur + 0.2) * 1000);
+    return;
+  }
+
+  function stop(){
+    if(!ctx) return;
+    // quickly ramp down
+    try{
+      masterGain.gain.cancelScheduledValues(ctx.currentTime);
+      masterGain.gain.setValueAtTime(masterGain.gain.value, ctx.currentTime);
+      masterGain.gain.linearRampToValueAtTime(0.0001, ctx.currentTime + 0.06);
+    }catch(e){}
+    // stop scheduled oscillators immediately
+    scheduled.forEach(s=>{
+      try{ s.osc.stop(); }catch(e){}
+    });
+    scheduled = [];
+    playing = false;
+  }
+
+  function setVolume(v){
+    vol = v;
+    if(masterGain){
+      masterGain.gain.setValueAtTime(vol, ctx.currentTime + 0.02);
+    }
+  }
+
+  function isPlaying(){ return playing; }
+
+  return { play, stop, setVolume, isPlaying, ensureContext };
+})();
+
+/* App logic */
+(function(){
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const dots = Array.from(document.querySelectorAll('.dot'));
+  let idx = 0;
+  const setSlide = (n)=>{
+    idx = Math.max(0, Math.min(slides.length-1, n));
+    slides.forEach((s,i)=>{
+      s.classList.toggle('inactive', i!==idx);
+    });
+    dots.forEach((d,i)=> d.classList.toggle('active', i===idx));
+    // update nav button states
+    document.getElementById('backBtn').disabled = idx===0;
+    document.getElementById('nextBtn').disabled = idx===slides.length-1;
+  };
+
+  // navigation
+  document.getElementById('nextBtn').addEventListener('click', ()=> setSlide(idx+1));
+  document.getElementById('backBtn').addEventListener('click', ()=> setSlide(idx-1));
+  document.addEventListener('keydown', (e)=>{
+    if(e.key==='ArrowRight') setSlide(idx+1);
+    if(e.key==='ArrowLeft') setSlide(idx-1);
+  });
+
+  // slide dots clickable
+  dots.forEach(d=> d.addEventListener('click',(ev)=>{
+    const i = Number(ev.currentTarget.dataset.dot);
+    setSlide(i);
+  }));
+
+  setSlide(0);
+
+  /* Envelope open behavior */
+  const envelopeTop = document.getElementById('envelopeTop');
+  const envelopeReveal = document.getElementById('envelopeReveal');
+  const toWishBtn = document.getElementById('toWishBtn');
+  const replayBtn = document.getElementById('replayBtn');
+  let openedTop = false;
+
+  function openEnvelopeOnElement(elem){
+    elem.classList.add('opened');
+    // restart hearts animations (by toggling animation)
+    const hearts = elem.querySelectorAll('.hearts svg');
+    hearts.forEach(h=>{
+      h.style.animation = 'none';
+      void h.offsetWidth;
+      h.style.animation = '';
+    });
+  }
+
+  envelopeTop.addEventListener('click', async ()=>{
+    if(openedTop) return;
+    openedTop = true;
+    // resume audio context & play music if toggled on
+    Music.ensureContext();
+    openEnvelopeOnElement(envelopeTop);
+    // play music if user enabled (music toggle on)
+    const mt = document.getElementById('musicToggle');
+    if(mt.classList.contains('on')){
+      try{ await Music.play(); }catch(e){ console.warn(e); }
+    }
+    // small delay then move to reveal slide
+    setTimeout(()=> setSlide(1), 850);
+    // also open the reveal envelope after a tiny delay to make effect
+    setTimeout(()=> openEnvelopeOnElement(envelopeReveal), 920);
+  });
+  envelopeTop.addEventListener('keydown', (e)=> {
+    if(e.key==='Enter' || e.key===' ') envelopeTop.click();
+  });
+
+  // Replay button (on reveal)
+  replayBtn.addEventListener('click', ()=>{
+    // close then open to replay
+    envelopeReveal.classList.remove('opened');
+    // restart music if enabled
+    const mt = document.getElementById('musicToggle');
+    if(mt.classList.contains('on')){
+      Music.stop();
+      setTimeout(()=> Music.play(), 250);
+    }
+    setTimeout(()=> {
+      openEnvelopeOnElement(envelopeReveal);
+    }, 220);
+  });
+
+  // To Wish (edit)
+  toWishBtn.addEventListener('click', ()=> setSlide(2));
+
+  /* Wish editor and preview wiring */
+  const inputName = document.getElementById('inputName');
+  const inputMessage = document.getElementById('inputMessage');
+  const previewName = document.getElementById('previewName');
+  const previewMessage = document.getElementById('previewMessage');
+  const displayName = document.getElementById('displayName');
+  const displayMessage = document.getElementById('displayMessage');
+  const saveLocal = document.getElementById('saveLocal');
+  const previewBtn = document.getElementById('previewBtn');
+
+  function updatePreviewFromInputs(){
+    const n = inputName.value || 'You';
+    const m = inputMessage.value || 'a very happy birthday!';
+    previewName.textContent = n;
+    previewMessage.textContent = m;
+    displayName.textContent = n;
+    displayMessage.textContent = m;
+    // also set share preview initial
+    document.getElementById('sharePreview').textContent = `${n}: ${m}`;
+    document.getElementById('shareName').value = n;
+  }
+
+  inputName.addEventListener('input', updatePreviewFromInputs);
+  inputMessage.addEventListener('input', updatePreviewFromInputs);
+  previewBtn.addEventListener('click', ()=> setSlide(1));
+  saveLocal.addEventListener('click', ()=>{
+    try{
+      const data = {name: inputName.value, message: inputMessage.value};
+      localStorage.setItem('birthday.mewtru.data', JSON.stringify(data));
+      alert('Saved locally in your browser. You can load it later from this device.');
+    }catch(e){ console.warn(e); alert('Save failed'); }
+  });
+
+  // populate from localStorage on load
+  try{
+    const stored = JSON.parse(localStorage.getItem('birthday.mewtru.data')||'null');
+    if(stored){
+      inputName.value = stored.name||inputName.value;
+      inputMessage.value = stored.message||inputMessage.value;
+    }
+  }catch(e){}
+
+  updatePreviewFromInputs();
+
+  /* Share page logic */
+  const genLinkBtn = document.getElementById('genLink');
+  const copyLinkBtn = document.getElementById('copyLink');
+  const openLinkBtn = document.getElementById('openLink');
+  const sharePreview = document.getElementById('sharePreview');
+
+  async function buildShareURL({name, message, passphrase}){
+    const payloadObj = {name, message, ts: Date.now()};
+    const plain = JSON.stringify(payloadObj);
+    if(passphrase && passphrase.trim().length>0 && window.crypto && window.crypto.subtle){
+      // encrypt
+      try{
+        const cipher = await encryptStringWithPass(passphrase, plain);
+        // store as encrypted payload marker
+        const payload = encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify({enc: true, data: cipher})))));
+        return location.origin + location.pathname + '?payload=' + payload;
+      }catch(e){
+        console.error(e); throw new Error('Encryption failed');
+      }
+    }else{
+      // no password: simple base64 encode
+      const payload = encodePayload(payloadObj);
+      return location.origin + location.pathname + '?payload=' + payload;
+    }
+  }
+
+  genLinkBtn.addEventListener('click', async ()=>{
+    const name = (document.getElementById('shareName').value || inputName.value || 'You');
+    const message = inputMessage.value || 'a very happy birthday!';
+    const pass = document.getElementById('sharePass').value || '';
+    sharePreview.textContent = `${name}: ${message}`;
+    // generate link
+    genLinkBtn.disabled = true;
+    genLinkBtn.textContent = 'Generating...';
+    try{
+      const url = await buildShareURL({name, message, passphrase: pass});
+      document.getElementById('sharePreview').dataset.url = url;
+      copyLinkBtn.disabled = false;
+      openLinkBtn.disabled = false;
+      copyLinkBtn.title = url;
+      openLinkBtn.title = url;
+      document.getElementById('sharePreview').textContent = url;
+    }catch(e){
+      alert('Could not generate link: ' + e.message);
+      console.error(e);
+    }finally{
+      genLinkBtn.disabled = false;
+      genLinkBtn.textContent = 'Generate Link';
+    }
+  });
+
+  copyLinkBtn.addEventListener('click', async ()=>{
+    const url = document.getElementById('sharePreview').dataset.url;
+    if(!url) return alert('No link generated yet');
+    try{
+      await navigator.clipboard.writeText(url);
+      alert('Link copied to clipboard');
+    }catch(e){
+      // fallback
+      prompt('Copy the link below', url);
+    }
+  });
+
+  openLinkBtn.addEventListener('click', ()=>{
+    const url = document.getElementById('sharePreview').dataset.url;
+    if(!url) return alert('No link generated yet');
+    window.open(url, '_blank');
+  });
+
+  /* If page opened with ?payload=... decode and show content or ask for passphrase if encrypted */
+  (async function handleIncomingPayload(){
+    const params = new URLSearchParams(location.search);
+    const payload = params.get('payload');
+    if(!payload) return;
+    // try decode as standard encoded JSON
+    try{
+      const maybe = decodeURIComponent(payload);
+      // Try to decode as base64-encoded JSON (may be encrypted marker)
+      const raw = decodeURIComponent(escape(atob(maybe)));
+      const parsed = JSON.parse(raw);
+      if(parsed && parsed.enc && parsed.data){
+        // need passphrase
+        let pass = prompt('This message is password-protected. Enter passphrase to view:');
+        if(pass === null) return;
+        try{
+          const decrypted = await decryptStringWithPass(pass, parsed.data);
+          const obj = JSON.parse(decrypted);
+          inputName.value = obj.name || inputName.value;
+          inputMessage.value = obj.message || inputMessage.value;
+          updatePreviewFromInputs();
+          // show reveal slide and open envelope
+          setSlide(1);
+          setTimeout(()=> openEnvelopeOnElement(envelopeReveal), 300);
+        }catch(e){
+          alert('Could not decrypt with that passphrase.');
+        }
+        return;
+      }
+    }catch(e){
+      // not standard JSON payload -> attempt our simple decode
+    }
+
+    // try our non-encrypted decode
+    const decoded = decodePayload(payload);
+    if(decoded){
+      inputName.value = decoded.name || inputName.value;
+      inputMessage.value = decoded.message || inputMessage.value;
+      updatePreviewFromInputs();
+      // show reveal slide and open envelope
+      setSlide(1);
+      setTimeout(()=> openEnvelopeOnElement(envelopeReveal), 300);
+      // auto-start music if user hasn't toggled off (best-effort)
+      const mt = document.getElementById('musicToggle');
+      if(mt.classList.contains('on')){
+        try{ await Music.play(); }catch(e){ console.warn(e); }
+      }
+      return;
+    }
+
+    // fallback: nothing decoded
+    console.warn('Payload present but could not decode.');
+  })();
+
+  /* Small accessibility */
+  const envelopeElems = document.querySelectorAll('.envelope');
+  envelopeElems.forEach(e=> e.tabIndex = 0);
+
+  /* Music UI wiring */
+  const musicToggle = document.getElementById('musicToggle');
+  const musicVol = document.getElementById('musicVol');
+
+  musicToggle.addEventListener('click', async ()=>{
+    const isOn = musicToggle.classList.toggle('on');
+    musicToggle.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+    if(isOn){
+      // start music on user gesture (resume if needed)
+      try{
+        await Music.play();
+      }catch(e){ console.warn('Music play failed', e); }
+    }else{
+      Music.stop();
+    }
+  });
+  musicToggle.addEventListener('keydown', (e)=>{
+    if(e.key === 'Enter' || e.key === ' ') { e.preventDefault(); musicToggle.click(); }
+  });
+
+  musicVol.addEventListener('input', (e)=>{
+    const v = Number(e.target.value);
+    Music.setVolume(v);
+  });
+
+  // ensure initial vol applied
+  Music.setVolume(Number(musicVol.value));
+
+})();
+</script>
+</body>
+</html>
